@@ -136,6 +136,8 @@
     <option value="ink">Ink — charcoal upholstery</option>
     <option value="bench">Bench — rust quilt, dining bench</option>
   </select>
+  <label>Time of day <span id="hourOut">3:30 pm</span></label>
+  <input id="hour" type="range" min="0" max="24" step="0.25" value="15.5" />
   <h2>SYSTEMS</h2>
   <label>Stud spacing</label>
   <select id="stud">
@@ -146,10 +148,10 @@
   <input id="duct" type="range" min="8" max="16" step="1" value="10" />
   <label>Pipe diameter <span id="pipeOut">1.5 in</span></label>
   <input id="pipe" type="range" min="0.75" max="3" step="0.25" value="1.5" />
-  <p class="note">Length and width stretch the plan together. Ceiling height scales the shell, doors, and counters around a 5 ft 4 in eye. Frame, wire, pipe, and air are the build schematic. Dollhouse lifts the roof off the attic ducts. E swings room doors, cabinets, the fridge, washer, dryer, toilet seat, and shower curtain. G picks an item up. In orbit, drag furniture to move it.</p>
+  <p class="note">Length and width stretch the plan together. Ceiling height scales the shell, doors, and counters around a 5 ft 4 in eye. Frame, wire, pipe, and air are the build schematic. Dollhouse lifts the roof off the attic ducts. E swings room doors, cabinets, the fridge, washer, dryer, toilet seat, and shower curtain, and runs water, the burners, and the TV. G picks an item up. L or a wall switch toggles the lights. The time slider moves the sun. In orbit, drag furniture to move it.</p>
 </aside>
 <canvas id="sheet" width="880" height="540"></canvas>
-<div id="hint">Drag empty space to orbit. Drag furniture to move it. Click a door, cabinet, fridge, washer, toilet, or curtain. Walk: E uses it, G picks it up.</div>
+<div id="hint">Drag empty space to orbit. Drag furniture to move it. Click a door, faucet, switch, burner, or the TV. Time slider moves the sun. Walk: E uses it, G picks it up, L lights.</div>
 <pre id="diag"></pre>
 <script type="importmap">
 {
@@ -217,7 +219,8 @@ if ('radius' in sun.shadow) sun.shadow.radius = 2.5;
 scene.add(sun);
 scene.add(sun.target);
 sun.target.position.set(22, 4, -14);
-scene.add(new THREE.HemisphereLight(0xd7e6f6, 0xc4ae86, 0.42));
+const hemi = new THREE.HemisphereLight(0xd7e6f6, 0xc4ae86, 0.42);
+scene.add(hemi);
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.16).texture;
 if ('environmentIntensity' in scene) scene.environmentIntensity = 0.72;
@@ -500,14 +503,16 @@ const glassMat = new THREE.MeshStandardMaterial({ color: 0xc9d7df, roughness: 0.
 const doorMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.48 });
 const doorInsetMat = new THREE.MeshStandardMaterial({ color: 0x2e2e2e, roughness: 0.55 });
 const floorOpen = mapped(lvpMap, 0.55, { normalMap: lvpNorm, normalScale: nScale(0.65, 0.65) });
+floorOpen.metalness = 0.05;
 const floorBed = mapped(carpetMap, 0.92, { normalMap: carpetNorm, normalScale: nScale(0.5, 0.5) });
 const floorBath = mapped(vinylMap, 0.38, { normalMap: vinylNorm, normalScale: nScale(0.35, 0.35) });
+floorBath.metalness = 0.08;
 const floorWork = mapped(lvpMap, 0.62, { normalMap: lvpNorm, normalScale: nScale(0.5, 0.5) });
 floorWork.color.set(0xf0e4d4);
 const conc = new THREE.MeshStandardMaterial({ color: 0xb7b2a8, roughness: 0.96 });
 const cabMat = new THREE.MeshStandardMaterial({ color: 0xf7f4ee, roughness: 0.55 });
 const cabPanel = new THREE.MeshStandardMaterial({ color: 0xe6dfd2, roughness: 0.62 });
-const topMat = new THREE.MeshStandardMaterial({ color: 0xcfc8bb, roughness: 0.35 });
+const topMat = new THREE.MeshStandardMaterial({ color: 0xcfc8bb, roughness: 0.28, metalness: 0.06 });
 const safeMat = new THREE.MeshStandardMaterial({ color: 0x8d3b22, roughness: 0.72, side: THREE.DoubleSide });
 const grassMat = mapped(grassMap, 1);
 const gravelMat = new THREE.MeshStandardMaterial({ color: 0xbab5ad, roughness: 1 });
@@ -528,6 +533,17 @@ const leafMat = new THREE.MeshStandardMaterial({ color: 0x6d8f5c, roughness: 0.8
 const ceilMat = new THREE.MeshStandardMaterial({ color: 0xf7f4ee, roughness: 0.9, side: THREE.DoubleSide });
 const chromeMat = new THREE.MeshStandardMaterial({ color: 0xdfe7ee, metalness: 0.72, roughness: 0.22 });
 const screenMat = new THREE.MeshStandardMaterial({ color: 0x1b2126, roughness: 0.32, metalness: 0.28 });
+const burnerMat = new THREE.MeshStandardMaterial({ color: 0x241612, roughness: 0.5, metalness: 0.35, emissive: 0xff4d12, emissiveIntensity: 0 });
+const tvMat = new THREE.MeshStandardMaterial({ color: 0x101418, roughness: 0.3, metalness: 0.06, emissive: 0x9fd4ff, emissiveIntensity: 0 });
+const fridgeCavityMat = new THREE.MeshStandardMaterial({ color: 0xe7eef2, roughness: 0.4, emissive: 0x9fd7ff, emissiveIntensity: 0 });
+const windowGlowMat = new THREE.MeshStandardMaterial({
+  color: 0xfff4e0, emissive: 0xffe1b0, emissiveIntensity: 0,
+  roughness: 1, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false,
+});
+const sheerMat = new THREE.MeshStandardMaterial({
+  color: 0xf6f3ec, roughness: 0.95, transparent: true, opacity: 0.32,
+  side: THREE.DoubleSide, depthWrite: false,
+});
 const fridgeMat = new THREE.MeshStandardMaterial({ color: 0xd9dde0, roughness: 0.32, metalness: 0.42 });
 const shadeMat = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.86, side: THREE.DoubleSide });
 const curtainMat = new THREE.MeshStandardMaterial({ color: 0xf7f5f0, roughness: 0.9, transparent: true, opacity: 0.5, side: THREE.DoubleSide });
@@ -560,6 +576,19 @@ const colliders = [];
 const doors = [];
 const doorSolids = [];
 const leaves = [];
+const waters = [];
+const cans = [];
+const drums = [];
+const sway = [];
+const switches = [];
+let fridgeDoor = null;
+let fridgeGlow = null;
+let fridgeCavity = null;
+let porch = null;
+let porchBulb = null;
+let night = false;
+let lightsOn = true;
+let lightsTouched = false;
 const props = [];
 const furn = { chairs: [], bench: null };
 let propSink = null;
@@ -750,8 +779,96 @@ function ceilingCan(px, py, intensity) {
   put(new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.08, 16), chromeMat), px, 7.78, -py);
   const lamp = new THREE.PointLight(0xfff6ea, intensity, 18, 1.5);
   lamp.position.set(px, 7.35, -py);
+  lamp.userData.base = intensity;
   house.add(lamp);
+  cans.push(lamp);
 }
+function tapStream(target, x, y, z, name, len) {
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xd7f2f8, roughness: 0.04, metalness: 0.02,
+    transparent: true, opacity: 0.5, depthWrite: false,
+  });
+  const stream = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.05, len, 8), mat);
+  put(stream, x, y, z);
+  stream.visible = false;
+  stream.castShadow = false;
+  stream.receiveShadow = false;
+  const act = { name, kind: 'water', group: target, stream, mat, on: false, phase: waters.length * 1.7 };
+  target.userData.leaf = act;
+  stream.userData.leaf = act;
+  leaves.push(act);
+  waters.push(act);
+  return act;
+}
+function wallSwitch(px, py) {
+  const g = new THREE.Group();
+  placeGroup(g, px, 4.05, -py);
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.36, 0.04), trimMat);
+  const rocker = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.14, 0.02), chromeMat.clone());
+  rocker.position.z = 0.028;
+  rocker.rotation.x = -0.4;
+  g.add(plate, rocker);
+  const leaf = { name: 'Light switch', kind: 'switch', group: g, rocker };
+  g.userData.leaf = leaf;
+  plate.userData.leaf = leaf;
+  rocker.userData.leaf = leaf;
+  leaves.push(leaf);
+  switches.push(leaf);
+}
+function sheer(xRight, planY, width) {
+  const curtain = new THREE.Group();
+  placeGroup(curtain, xRight, 0, -planY);
+  const span = width * 0.62;
+  const panelW = width * 0.46;
+  for (const lx of [-width + panelW * 0.55, -width * 0.48]) {
+    const panel = boxMesh(panelW, 3.55, 0.02, sheerMat);
+    panel.position.set(lx, 4.55, 0);
+    panel.castShadow = false;
+    curtain.add(panel);
+  }
+  const act = {
+    name: 'Sheer', kind: 'curtain', group: curtain,
+    openRot: 0, closedRot: 0, angle: 0, target: span, slide: span, baseX: curtain.position.x, span,
+  };
+  curtain.userData.leaf = act;
+  curtain.traverse((n) => { if (n.isMesh) n.userData.leaf = act; });
+  leaves.push(act);
+  curtain.position.x = act.baseX + span;
+}
+function glowPane(mesh) {
+  if (!mesh) return;
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+}
+function glowX(a, b, py, sill, head) {
+  glowPane(addSolid(a, py, b - a, 0.06, sill, head, windowGlowMat, house, false));
+}
+function glowY(a, b, px, sill, head) {
+  glowPane(addSolid(px, a, 0.06, b - a, sill, head, windowGlowMat, house, false));
+}
+function makeTvMap() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 144;
+  const g = c.getContext('2d');
+  const sky = g.createLinearGradient(0, 0, 0, 144);
+  sky.addColorStop(0, '#8ec6e6');
+  sky.addColorStop(0.45, '#f2d2a8');
+  sky.addColorStop(0.62, '#6d8f5c');
+  sky.addColorStop(1, '#243024');
+  g.fillStyle = sky;
+  g.fillRect(0, 0, 256, 144);
+  g.fillStyle = '#1c1915';
+  g.fillRect(18, 78, 70, 48);
+  g.fillStyle = '#f4f0e6';
+  g.fillRect(28, 88, 16, 22);
+  g.fillStyle = '#3a3f46';
+  g.fillRect(150, 70, 78, 36);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+const tvMap = makeTvMap();
 
 // Ground, gravel drive, slab.
 addSolid(-40, -36, 130, 90, -0.72, -0.6, grassMat, house, false);
@@ -1033,8 +1150,11 @@ asProp('Sink run', 13.05, 13.55, () => {
   addBox(15.7, 13.55, 2.05, 2.05, 0, 2.9, metalMat, true);
   addBox(13.05, 13.55, 4.7, 2.05, 2.9, 3.05, topMat, false);
   addBox(13.15, 14.65, 4.5, 0.95, 4.55, 7.05, cabMat, false);
-  put(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.26, 0.16, 16), porcMat), 14.35, 3.08, -14.45);
-  put(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.55, 8), chromeMat), 14.35, 3.35, -14.95);
+  const kBasin = put(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.26, 0.16, 16), porcMat), 14.35, 3.08, -14.45);
+  const kFaucet = put(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.55, 8), chromeMat), 14.35, 3.35, -14.95);
+  const kTap = tapStream(kFaucet, 14.35, 3.05, -14.52, 'Kitchen faucet', 0.32);
+  kTap.extra = kBasin;
+  kBasin.userData.leaf = kTap;
   swingLeaf(15.75, 13.55, 1.5, 1.9, 2.35, 0.04, -Math.PI / 2, 0, 'Dishwasher', metalMat, screenMat, 0.04);
   shakerSouth(13.1, 13.55, 2.55, 0.35, 2.85, 2);
   shakerSouth(13.2, 14.65, 4.4, 4.65, 6.95, 3);
@@ -1056,9 +1176,13 @@ asProp('East kitchen', 41.3, 2.2, () => {
   shakerWest(41.35, 2.4, 1.8, 4.65, 6.95, 1);
   shakerWest(41.35, 7.3, 3.3, 4.65, 6.95, 2);
   for (const [dx, dy] of [[0.5, 0.6], [1.25, 0.6], [0.5, 1.75], [1.25, 1.75]]) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.028, 6, 14), screenMat);
+    const mat = burnerMat.clone();
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.028, 6, 14), mat);
     ring.rotation.x = Math.PI / 2;
     put(ring, 41.5 + dx, 3.08, -(4.55 + dy));
+    const act = { name: 'Burner', kind: 'burner', group: ring, mat, on: false, phase: dx + dy };
+    ring.userData.leaf = act;
+    leaves.push(act);
   }
   for (let i = 0; i < 5; i++) {
     const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.05, 8), chromeMat);
@@ -1068,7 +1192,15 @@ asProp('East kitchen', 41.3, 2.2, () => {
 });
 asProp('Fridge', 40.55, 11.5, () => {
   addBox(40.55, 11.5, 2.7, 2.55, 0, 6.15, fridgeMat, true);
-  swingLeaf(40.55, 14.05, 3.05, 2.4, 5.85, 0.05, -Math.PI, -Math.PI / 2, 'Fridge door', fridgeMat, screenMat, 0.06);
+  addBox(40.72, 11.68, 2.35, 2.15, 1.85, 1.92, porcMat, false);
+  addBox(40.72, 11.68, 2.35, 2.15, 3.35, 3.42, porcMat, false);
+  addBox(40.72, 11.68, 2.35, 2.15, 4.85, 4.92, porcMat, false);
+  fridgeCavity = addBox(40.7, 13.82, 2.4, 0.05, 0.4, 5.85, fridgeCavityMat, false);
+  fridgeDoor = swingLeaf(40.55, 14.05, 3.05, 2.4, 5.85, 0.05, -Math.PI, -Math.PI / 2, 'Fridge door', fridgeMat, screenMat, 0.06);
+  fridgeGlow = new THREE.PointLight(0xd4f1ff, 0, 3.4, 2);
+  fridgeGlow.castShadow = false;
+  put(fridgeGlow, 41.85, 5.35, -12.7);
+  fridgeGlow.castShadow = false;
 });
 addBox(13.15, 15.7, 4.55, 0.05, 3.05, 4.5, tileMat, false);
 addBox(43.42, 2.25, 0.05, 2.05, 3.05, 4.45, tileMat, false);
@@ -1202,12 +1334,17 @@ function showerTub(px, py, w, d) {
   curtain.userData.leaf = act;
   curtain.traverse((n) => { if (n.isMesh) n.userData.leaf = act; });
   leaves.push(act);
-  put(new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 10), chromeMat), px + w * 0.35, 6.15, -(py + d - 0.26));
+  const head = put(new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 10), chromeMat), px + w * 0.35, 6.15, -(py + d - 0.26));
   put(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.7, 8), chromeMat), px + w * 0.35, 5.75, -(py + d - 0.26));
   const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.35, 8), chromeMat);
   arm.rotation.z = Math.PI / 2;
   put(arm, px + w * 0.35 - 0.12, 6.15, -(py + d - 0.26));
-  addBox(px + 0.2, py + d - 0.22, w * 0.42, 0.06, 4.15, 4.28, chromeMat, false);
+  const valve = addBox(px + 0.2, py + d - 0.22, w * 0.42, 0.06, 4.15, 4.28, chromeMat, false);
+  const showerTap = tapStream(head, px + w * 0.35, 4.35, -(py + d - 0.3), 'Shower', 3.4);
+  if (valve) {
+    showerTap.extra = valve;
+    valve.userData.leaf = showerTap;
+  }
   put(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.04, 10), chromeMat), px + w * 0.5, 0.7, -(py + d * 0.62));
 }
 function toiletWest(px, py) {
@@ -1258,12 +1395,15 @@ function vanityNorth(px, py, length) {
   swingLeaf(px + 0.04, py, 1.32, dw - 0.08, 1.7, 0.04, Math.PI / 2, 0, 'Vanity', cabMat, cabPanel, 0.04);
   swingLeaf(px + dw, py, 1.32, dw - 0.08, 1.7, 0.04, Math.PI / 2, 0, 'Vanity', cabMat, cabPanel, 0.04);
   addBox(px - 0.02, py - 0.02, length + 0.04, depth + 0.04, 2.45, 2.66, topMat, false);
-  put(new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.18, 0.12, 16), porcMat), px + length / 2, 2.7, -(py + 0.62));
+  const basin = put(new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.18, 0.12, 16), porcMat), px + length / 2, 2.7, -(py + 0.62));
   put(new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.035, 6, 14), porcMat), px + length / 2, 2.74, -(py + 0.62)).rotation.x = Math.PI / 2;
   put(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.45, 8), chromeMat), px + length / 2, 3.05, -(py + 1.15));
   const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.28, 8), chromeMat);
   spout.rotation.x = Math.PI / 2;
   put(spout, px + length / 2, 3.2, -(py + 0.95));
+  const tap = tapStream(spout, px + length / 2, 2.52, -(py + 0.68), 'Faucet', 0.38);
+  tap.extra = basin;
+  basin.userData.leaf = tap;
   mirrorOver(px + 0.15, py + 0.02, length - 0.3, 0.04, 3.4, 6.05);
 }
 function vanityWest(px, py, length) {
@@ -1293,12 +1433,49 @@ function windowSeat(px, py, w) {
   addBox(px + 0.1, py + 0.1, w - 0.2, 1.18, 1.15, 1.38, linenMat, false);
   addBox(px + 0.35, py + 0.28, 0.7, 0.45, 1.38, 1.7, pillowMat, false);
 }
+function drumBehind(cx, py, hy) {
+  const g = new THREE.Group();
+  placeGroup(g, cx, hy, -(py + 0.42));
+  // Rx(+PI/2) sends local +y to world −z, north into the machine. The cylinder axis follows it.
+  g.rotation.x = Math.PI / 2;
+  const rotor = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.4, 0.4, 0.48, 18),
+    new THREE.MeshStandardMaterial({ color: 0xa7b0b6, metalness: 0.5, roughness: 0.38 })
+  );
+  for (let i = 0; i < 3; i++) {
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.48, 0.22), chromeMat);
+    fin.position.z = 0.12;
+    fin.rotation.y = (i * Math.PI) / 3;
+    rotor.add(fin);
+  }
+  g.add(rotor);
+  g.userData.rotor = rotor;
+  g.userData.spin = false;
+  drums.push(g);
+  return g;
+}
+function cyclePad(px, py, hy, drum, name) {
+  const g = new THREE.Group();
+  placeGroup(g, px, hy, -(py - 0.05));
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.028, 12), chromeMat.clone());
+  cap.material.emissive = new THREE.Color(0x000000);
+  cap.rotation.x = Math.PI / 2;
+  g.add(cap);
+  const leaf = { name, kind: 'cycle', group: g, drum, cap, on: false };
+  g.userData.leaf = leaf;
+  cap.userData.leaf = leaf;
+  leaves.push(leaf);
+}
 function stackedWD(px, py) {
   addBox(px, py, 2.4, 2.45, 0, 3.02, metalMat, true);
   addBox(px, py, 2.4, 2.45, 3.1, 6.15, metalMat, false);
   addBox(px + 0.15, py - 0.02, 2.1, 0.04, 5.35, 5.85, screenMat, false);
   swingDisc(px + 0.62, py, 1.65, 0.52, -1.35, 0, 'Washer door');
   swingDisc(px + 0.62, py, 4.55, 0.52, -1.35, 0, 'Dryer door');
+  const washer = drumBehind(px + 1.14, py, 1.65);
+  const dryer = drumBehind(px + 1.14, py, 4.55);
+  cyclePad(px + 1.95, py, 2.42, washer, 'Washer');
+  cyclePad(px + 1.95, py, 5.2, dryer, 'Dryer');
 }
 function floorLamp(px, py) {
   put(new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.26, 0.06, 12), metalMat), px, 0.03, -py);
@@ -1306,7 +1483,9 @@ function floorLamp(px, py) {
   const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.55, 0.55, 16, 1, true), shadeMat);
   put(shade, px, 4.6, -py);
   const bulb = new THREE.PointLight(0xfff1d6, 0.35, 8, 2);
+  bulb.userData.base = 0.35;
   put(bulb, px, 4.4, -py);
+  cans.push(bulb);
 }
 function shakerSouth(px, py, pw, h0, h1, n) {
   const dw = pw / n;
@@ -1334,7 +1513,13 @@ furn.bench.visible = false;
 asProp('Floor lamp', 15.8, 5.4, () => floorLamp(15.8, 5.4));
 asProp('Planter', 1.15, 1.35, () => {
   put(new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.28, 12), porcMat), 1.15, 0.2, -1.35);
-  put(new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 10), leafMat), 1.15, 0.62, -1.35);
+  const sprig = new THREE.Group();
+  placeGroup(sprig, 1.15, 0.62, -1.35);
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 10), leafMat);
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), leafMat);
+  tip.position.set(0.2, 0.26, 0.06);
+  sprig.add(ball, tip);
+  sway.push(sprig);
 });
 asProp('Vase', 4.3, 7.55, () => addBox(4.3, 7.55, 0.45, 0.35, 2.48, 2.56, porcMat, false));
 asProp('Vase', 6.4, 7.7, () => addBox(6.4, 7.7, 0.4, 0.32, 2.48, 2.55, porcMat, false));
@@ -1354,7 +1539,10 @@ asProp('Coffee table', 30.2, 10.15, () => {
 });
 asProp('TV', 29.2, 14.2, () => {
   addBox(29.2, 14.2, 5.1, 1.15, 0, 1.35, woodMat, true);
-  addBox(30.2, 14.55, 3.1, 0.08, 1.7, 3.95, screenMat, false);
+  const screen = addBox(30.2, 14.55, 3.1, 0.08, 1.7, 3.95, tvMat, false);
+  const tvLeaf = { name: 'Television', kind: 'screen', group: screen, mat: tvMat, map: tvMap, on: false };
+  screen.userData.leaf = tvLeaf;
+  leaves.push(tvLeaf);
   addBox(30.05, 14.62, 3.4, 0.06, 1.55, 4.1, woodMat, false);
   addBox(30.05, 14.5, 0.16, 0.1, 1.55, 4.1, woodMat, false);
   addBox(33.3, 14.5, 0.16, 0.1, 1.55, 4.1, woodMat, false);
@@ -1414,6 +1602,32 @@ ceilingCan(15.4, 21.2, 0.32);
 ceilingCan(21.0, 21.0, 0.32);
 ceilingCan(27.2, 18.6, 0.28);
 ceilingCan(39.4, 22.4, 0.4);
+ceilingCan(29.4, 21.6, 0.3);
+wallSwitch(24.35, 0.64);
+wallSwitch(6.15, 16.34);
+wallSwitch(23.4, 16.34);
+wallSwitch(34.2, 16.34);
+sheer(13.55, 0.7, 3.5);
+sheer(32.7, 0.7, 4.4);
+sheer(6.75, 27.22, 3.5);
+sheer(39.7, 27.22, 4.6);
+glowX(1.35, 6.95, 0.62, 0.2, 6.55);
+glowX(9.95, 13.65, 0.62, 2.6, 6.45);
+glowX(28.15, 32.85, 0.62, 2.6, 6.45);
+glowX(3.15, 6.85, 27.2, 2.6, 6.45);
+glowX(35.15, 39.85, 27.2, 2.6, 6.45);
+glowY(20.15, 23.85, 0.6, 2.6, 6.45);
+glowY(20.65, 24.35, 43.2, 2.6, 6.45);
+porch = new THREE.PointLight(0xffe1b5, 0, 16, 2);
+porch.position.set(22.9, 6.55, 0.35);
+house.add(porch);
+porchBulb = new THREE.Mesh(
+  new THREE.SphereGeometry(0.07, 10, 8),
+  new THREE.MeshStandardMaterial({ color: 0xfff6e8, emissive: 0xffd9a0, emissiveIntensity: 0.04 })
+);
+porchBulb.position.set(22.9, 6.72, 0.16);
+house.add(porchBulb);
+addSolid(22.55, -0.2, 0.7, 0.1, 6.5, 6.88, trimMat, house, false);
 
 // Stoop cover. Two posts, a beam, a shed roof falling toward the south.
 addSolid(18.1, -4.6, 0.35, 0.35, 0, 7.3, trimMat, house, true);
@@ -1808,8 +2022,8 @@ function setWalk(on) {
   document.getElementById('orbit').classList.toggle('on', !on);
   if (!on) dropHeld();
   document.getElementById('hint').textContent = on
-    ? 'Click the picture, then WASD. Mouse up looks up. Shift runs. E opens what you face. G picks it up.'
-    : 'Drag empty space to orbit. Drag furniture to move it. Click a door, cabinet, fridge, washer, toilet, or curtain.';
+    ? 'Click the picture, then WASD. Mouse up looks up. Shift runs. E uses what you face. G picks it up. L lights.'
+    : 'Drag empty space to orbit. Drag furniture to move it. Click a door, faucet, switch, burner, or the TV. The time slider moves the sun.';
   labelGroup.visible = on ? false : labelsOn;
   if (!on) return;
   if (!inHouse(cam.position.x, cam.position.z)) {
@@ -1871,6 +2085,11 @@ addEventListener('keydown', (e) => {
       const prop = propUnderPointer(aimNdc, 8);
       if (prop) held = prop;
     }
+  }
+  if (e.code === 'KeyL' && !e.repeat) {
+    lightsTouched = true;
+    setLights(!lightsOn);
+    blip();
   }
   if ((e.code === 'KeyE' || e.code === 'KeyF') && !e.repeat && walk) {
     const door = doorUnderPointer(aimNdc);
@@ -1949,6 +2168,7 @@ function syncDoorSolids() {
 function toggleDoor(door) {
   const shut = Math.abs(angDiff(door.target, door.closedRot)) < 0.25;
   door.target = shut ? door.openRot : door.closedRot;
+  blip();
 }
 const raycaster = new THREE.Raycaster();
 const aimNdc = new THREE.Vector2(0, 0);
@@ -1980,15 +2200,66 @@ function dropHeld() {
 function toggleLeaf(leaf) {
   if (leaf.kind === 'curtain') {
     leaf.target = leaf.target > 0.05 ? 0 : leaf.span;
+    blip();
+    return;
+  }
+  if (leaf.kind === 'water') {
+    leaf.on = !leaf.on;
+    leaf.stream.visible = leaf.on;
+    blip();
+    return;
+  }
+  if (leaf.kind === 'switch') {
+    lightsTouched = true;
+    setLights(!lightsOn);
+    blip();
+    return;
+  }
+  if (leaf.kind === 'cycle') {
+    leaf.on = !leaf.on;
+    leaf.drum.userData.spin = leaf.on;
+    leaf.cap.material.emissive.set(leaf.on ? 0x3ddc97 : 0x000000);
+    leaf.cap.material.emissiveIntensity = leaf.on ? 0.9 : 0;
+    blip();
+    return;
+  }
+  if (leaf.kind === 'screen') {
+    leaf.on = !leaf.on;
+    leaf.mat.emissiveIntensity = leaf.on ? 0.85 : 0;
+    leaf.mat.color.set(leaf.on ? 0xffffff : 0x101418);
+    leaf.mat.map = leaf.on ? leaf.map : null;
+    leaf.mat.needsUpdate = true;
+    blip();
+    return;
+  }
+  if (leaf.kind === 'burner') {
+    leaf.on = !leaf.on;
+    leaf.mat.emissiveIntensity = leaf.on ? 1.2 : 0;
+    leaf.mat.color.set(leaf.on ? 0x4a2418 : 0x241612);
+    blip();
     return;
   }
   const shut = Math.abs(angDiff(leaf.target, leaf.closedRot)) < 0.25;
   leaf.target = shut ? leaf.openRot : leaf.closedRot;
+  blip();
+}
+function leafVerb(leaf) {
+  if (leaf.kind === 'water') return leaf.on ? 'E to stop' : 'E to run';
+  if (leaf.kind === 'screen' || leaf.kind === 'burner' || leaf.kind === 'cycle') {
+    return leaf.on ? 'E to turn off' : 'E to turn on';
+  }
+  if (leaf.kind === 'switch') return lightsOn ? 'E to turn off' : 'E to turn on';
+  return 'E to use';
 }
 function leafUnderPointer(ndc, maxDist) {
   if (!leaves.length) return null;
+  const targets = [];
+  for (const d of leaves) {
+    targets.push(d.group);
+    if (d.extra) targets.push(d.extra);
+  }
   raycaster.setFromCamera(ndc, cam);
-  const found = raycaster.intersectObjects(leaves.map((d) => d.group), true);
+  const found = raycaster.intersectObjects(targets, true);
   if (!found.length || found[0].distance > maxDist) return null;
   let o = found[0].object;
   while (o && !o.userData.leaf) o = o.parent;
@@ -2053,9 +2324,124 @@ const fwd = new THREE.Vector3();
 const right = new THREE.Vector3();
 let last = performance.now();
 
+let audioCtx = null;
+let waterGain = null;
+function audio() {
+  if (audioCtx) return audioCtx;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  try {
+    audioCtx = new AC();
+    const rate = audioCtx.sampleRate;
+    const buf = audioCtx.createBuffer(1, rate, rate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < rate; i++) data[i] = Math.random() * 2 - 1;
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 700;
+    waterGain = audioCtx.createGain();
+    waterGain.gain.value = 0;
+    src.connect(filter);
+    filter.connect(waterGain);
+    waterGain.connect(audioCtx.destination);
+    src.start();
+    return audioCtx;
+  } catch (err) {
+    audioCtx = null;
+    waterGain = null;
+    return null;
+  }
+}
+function blip() {
+  const ctx = audio();
+  if (!ctx) return;
+  if (ctx.state === 'suspended') ctx.resume();
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = 'triangle';
+  o.frequency.value = 220;
+  g.gain.setValueAtTime(0.025, ctx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.045);
+  o.connect(g);
+  g.connect(ctx.destination);
+  o.start();
+  o.stop(ctx.currentTime + 0.05);
+}
+function formatHour(h) {
+  const hh = Math.floor(h) % 24;
+  const mm = Math.round((h - Math.floor(h)) * 60) % 60;
+  const ap = hh >= 12 ? 'pm' : 'am';
+  const h12 = hh % 12 || 12;
+  return h12 + ':' + String(mm).padStart(2, '0') + ' ' + ap;
+}
+function applyLightLevel() {
+  const level = lightsOn ? (night ? 1.15 : 1) : 0;
+  for (const lamp of cans) lamp.intensity = (lamp.userData.base || 0) * level;
+  if (porch) porch.intensity = night && lightsOn ? 1.1 : 0;
+  if (porchBulb) porchBulb.material.emissiveIntensity = night && lightsOn ? 1.5 : 0.04;
+  windowGlowMat.emissiveIntensity = night && lightsOn ? 1.15 : 0;
+  windowGlowMat.opacity = night && lightsOn ? 0.55 : 0;
+}
+function setLights(on) {
+  lightsOn = on;
+  for (const s of switches) s.rocker.rotation.x = on ? -0.4 : 0.35;
+  applyLightLevel();
+}
+function applyHour(hour) {
+  const t = ((hour % 24) + 24) % 24;
+  // Azimuth 0 at 06:00 is east (+x). Noon is PI/2, south (+z). 18:00 is PI, west (−x).
+  // Hour 12: cos(PI/2)=0, sin=1, sun sits on +z. Hour 18: cos(PI)=−1, sun sits on −x.
+  const az = ((t - 6) / 12) * Math.PI;
+  const elev = Math.sin(((t - 5.5) / 14) * Math.PI);
+  const lift = Math.max(elev, -0.15);
+  sun.position.set(22 + Math.cos(az) * 46, 4 + Math.max(lift, 0.03) * 40, -14 + Math.sin(az) * 46);
+  night = t < 6.4 || t > 19.2;
+  const golden = !night && (t < 8 || t > 17);
+  if (night) {
+    sun.color.set(0x9bb4d4);
+    sun.intensity = 0.16;
+    hemi.color.set(0x1a2744);
+    hemi.groundColor.set(0x16120e);
+    hemi.intensity = 0.18;
+    scene.background.set(0x0c1422);
+    scene.fog.color.set(0x10182a);
+    scene.fog.near = 28;
+    scene.fog.far = 120;
+    renderer.toneMappingExposure = 0.78;
+  } else if (golden) {
+    sun.color.set(0xffb06a);
+    sun.intensity = 1.35 + Math.max(elev, 0) * 1.2;
+    hemi.color.set(0xf0c9a0);
+    hemi.groundColor.set(0xc4ae86);
+    hemi.intensity = 0.36;
+    scene.background.set(0xf0c4a0);
+    scene.fog.color.set(0xf3d2b4);
+    scene.fog.near = 60;
+    scene.fog.far = 190;
+    renderer.toneMappingExposure = 1.04;
+  } else {
+    sun.color.set(0xfff1dd);
+    sun.intensity = 1.65 + Math.max(elev, 0) * 1.2;
+    hemi.color.set(0xd7e6f6);
+    hemi.groundColor.set(0xc4ae86);
+    hemi.intensity = 0.42;
+    scene.background.set(0xc5d4e4);
+    scene.fog.color.set(0xd5deea);
+    scene.fog.near = 80;
+    scene.fog.far = 220;
+    renderer.toneMappingExposure = 1.02;
+  }
+  const out = document.getElementById('hourOut');
+  if (out) out.textContent = formatHour(t);
+  applyLightLevel();
+}
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  let waterOn = 0;
   roofLift = THREE.MathUtils.damp(roofLift, doll ? 14 : 0, 4, dt);
   roofGroup.position.y = roofLift;
   ceilingGroup.visible = roofLift < 1.2 && !cfg.showSkel;
@@ -2072,10 +2458,42 @@ function frame(now) {
       leaf.group.position.x = leaf.baseX + leaf.slide;
       continue;
     }
+    if (leaf.kind === 'water') {
+      leaf.stream.visible = leaf.on;
+      if (leaf.on) {
+        const wobble = Math.sin(now * 0.004 + leaf.phase);
+        leaf.stream.scale.y = 0.94 + wobble * 0.06;
+        leaf.mat.opacity = 0.4 + wobble * 0.12;
+        waterOn += 1;
+      }
+      continue;
+    }
+    if (leaf.kind === 'burner') {
+      if (leaf.on) leaf.mat.emissiveIntensity = 1.05 + Math.sin(now * 0.006 + (leaf.phase || 0)) * 0.28;
+      continue;
+    }
+    if (leaf.kind === 'switch' || leaf.kind === 'cycle' || leaf.kind === 'screen') continue;
     leaf.angle = THREE.MathUtils.damp(leaf.angle, leaf.target, 10, dt);
     if (Math.abs(angDiff(leaf.angle, leaf.target)) < 0.004) leaf.angle = leaf.target;
     if (leaf.kind === 'lid') leaf.group.rotation.z = leaf.angle;
     else leaf.group.rotation.y = leaf.angle;
+  }
+  if (waterGain) {
+    const target = Math.min(0.04, waterOn * 0.018);
+    waterGain.gain.value = THREE.MathUtils.damp(waterGain.gain.value, target, 3, dt);
+  }
+  if (fridgeDoor && fridgeGlow) {
+    const span = Math.abs(angDiff(fridgeDoor.openRot, fridgeDoor.closedRot)) || 1;
+    const open = Math.min(1, Math.abs(angDiff(fridgeDoor.angle, fridgeDoor.closedRot)) / span);
+    fridgeGlow.intensity = open * 1.7;
+    if (fridgeCavity && fridgeCavity.material) fridgeCavity.material.emissiveIntensity = open * 0.75;
+  }
+  for (const drum of drums) {
+    if (drum.userData.spin && drum.userData.rotor) drum.userData.rotor.rotation.y += dt * 6.5;
+  }
+  for (const sprig of sway) {
+    sprig.rotation.z = Math.sin(now * 0.0013) * 0.07;
+    sprig.rotation.y = Math.sin(now * 0.0007) * 0.12;
   }
   syncDoorSolids();
 
@@ -2114,13 +2532,13 @@ function frame(now) {
       const leaf = leafUnderPointer(aimNdc, 8);
       const prop = held || propUnderPointer(aimNdc, 8);
       if (leaf && leafCloseEnough(leaf)) {
-        hint.textContent = leaf.name + ' — E to use';
+        hint.textContent = leaf.name + ' — ' + leafVerb(leaf);
       } else if (held) {
         hint.textContent = 'Carrying ' + held.userData.propName + ' — G to drop';
       } else if (prop) {
         hint.textContent = prop.userData.propName + ' — G to pick up';
       } else {
-        hint.textContent = 'WASD to walk. E opens what you face. G picks it up.';
+        hint.textContent = 'WASD to walk. E uses what you face. G picks it up. L lights.';
       }
     }
   } else {
@@ -2296,6 +2714,8 @@ function applyFurnish(name) {
   if (furn.bench) furn.bench.visible = !p.chairs;
 }
 document.getElementById('furnSet').addEventListener('change', (e) => applyFurnish(e.target.value));
+document.getElementById('hour').addEventListener('input', (e) => applyHour(Number(e.target.value)));
+applyHour(15.5);
 document.getElementById('stud').addEventListener('change', (e) => { cfg.stud = Number(e.target.value); buildSystems(); applyLayers(); });
 document.getElementById('duct').addEventListener('input', (e) => {
   const inches = Number(e.target.value);
@@ -2370,6 +2790,17 @@ function selfTest() {
     if (!hit) doorsOk = false;
     lines.push(`${hit ? 'solid' : 'MISS '} ${name} ${x} ${z}`);
   }
+  applyHour(12);
+  const noonSouth = sun.position.z > 10 && Math.abs(sun.position.x - 22) < 6;
+  applyHour(6);
+  const dawnEast = sun.position.x > 40;
+  applyHour(18);
+  const duskWest = sun.position.x < 0;
+  applyHour(Number(document.getElementById('hour').value));
+  const nWater = leaves.filter((l) => l.kind === 'water').length;
+  lines.push(`sun noonSouth ${noonSouth} dawnEast ${dawnEast} duskWest ${duskWest}`);
+  lines.push(`waters ${nWater} cans ${cans.length} hour ${document.getElementById('hour').value}`);
+  if (!noonSouth || !dawnEast || !duskWest || nWater < 4 || cans.length < 8) doorsOk = false;
   const ok = f.z < -0.95 && r.x > 0.95 && Math.abs(southGroup.children[0].position.z) < 1 && doorsOk;
   lines.push(ok ? 'PASS' : 'FAIL');
   const el = document.getElementById('diag');
